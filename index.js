@@ -19,27 +19,86 @@ function getExtensionFolder() {
     return `third-party/${EXTENSION_NAME}`;
 }
 
-const DEFAULT_PROMPT = `請在每次回覆的最末尾，附上目前劇情的狀態欄（使用以下格式，隨劇情變化即時更新）：
-<status>
-時間：YYYY-MM-DD HH:MM
-地點：目前所在場景
-好感度：50/100
-心情：角色目前情緒
-服裝：目前穿著
-物品：隨身攜帶或手持物品（用頓號分隔）
-</status>`;
+function createBuiltInProfiles() {
+    return [
+        {
+            id: 'modern_daily',
+            name: '現代日常',
+            fields: [
+                { id: 'f_time', enabled: true, icon: '🕐', label: '時間', type: 'text', hint: 'YYYY-MM-DD HH:MM' },
+                { id: 'f_loc', enabled: true, icon: '📍', label: '地點', type: 'text', hint: '目前所在場景' },
+                { id: 'f_aff', enabled: true, icon: '❤️', label: '好感度', type: 'progress', hint: '50/100' },
+                { id: 'f_mood', enabled: true, icon: '💬', label: '心情', type: 'text', hint: '角色目前情緒' },
+                { id: 'f_outfit', enabled: true, icon: '👗', label: '服裝', type: 'wide', hint: '目前穿著' },
+                { id: 'f_items', enabled: true, icon: '🎒', label: '物品', type: 'tags', hint: '隨身物品（頓號分隔）' },
+            ],
+        },
+        {
+            id: 'fantasy_rpg',
+            name: '奇幻冒險 / RPG',
+            fields: [
+                { id: 'f_time', enabled: true, icon: '🕐', label: '時間', type: 'text', hint: '紀年/時段' },
+                { id: 'f_loc', enabled: true, icon: '📍', label: '地點', type: 'text', hint: '所在王國/區域' },
+                { id: 'f_hp', enabled: true, icon: '💚', label: '生命值', type: 'progress', hint: '100/100' },
+                { id: 'f_mp', enabled: true, icon: '💧', label: '魔力', type: 'progress', hint: '50/50' },
+                { id: 'f_lv', enabled: true, icon: '⭐', label: '等級', type: 'text', hint: 'Lv.1' },
+                { id: 'f_gold', enabled: true, icon: '💰', label: '金幣', type: 'text', hint: '目前持有數量' },
+                { id: 'f_equip', enabled: true, icon: '⚔️', label: '裝備', type: 'wide', hint: '武器與防具' },
+                { id: 'f_bag', enabled: true, icon: '🎒', label: '背包', type: 'tags', hint: '道具（頓號分隔）' },
+                { id: 'f_quest', enabled: true, icon: '📜', label: '任務', type: 'wide', hint: '目前目標' },
+            ],
+        },
+        {
+            id: 'scifi_cyber',
+            name: '科幻 / 賽博龐克',
+            fields: [
+                { id: 'f_date', enabled: true, icon: '📅', label: '日期', type: 'text', hint: '星曆或年月日' },
+                { id: 'f_zone', enabled: true, icon: '🛰️', label: '區域', type: 'text', hint: '目前區域/艦艙' },
+                { id: 'f_stamina', enabled: true, icon: '⚡', label: '體力', type: 'progress', hint: '80/100' },
+                { id: 'f_shield', enabled: true, icon: '🛡️', label: '護盾', type: 'progress', hint: '100/100' },
+                { id: 'f_credit', enabled: true, icon: '💳', label: '信用點', type: 'text', hint: '目前餘額' },
+                { id: 'f_gear', enabled: true, icon: '🔧', label: '裝備', type: 'tags', hint: '隨身裝置（頓號分隔）' },
+                { id: 'f_goal', enabled: true, icon: '🎯', label: '當前目標', type: 'wide', hint: '下一步任務' },
+            ],
+        },
+        {
+            id: 'xianxia',
+            name: '古風 / 修仙',
+            fields: [
+                { id: 'f_hour', enabled: true, icon: '🕯️', label: '時辰', type: 'text', hint: '例：申時三刻' },
+                { id: 'f_loc', enabled: true, icon: '⛰️', label: '地點', type: 'text', hint: '宗門/城池/秘境' },
+                { id: 'f_realm', enabled: true, icon: '✨', label: '修為', type: 'text', hint: '境界層數' },
+                { id: 'f_aff', enabled: true, icon: '❤️', label: '好感度', type: 'progress', hint: '50/100' },
+                { id: 'f_spirit', enabled: true, icon: '💎', label: '靈石', type: 'text', hint: '數量與品階' },
+                { id: 'f_outfit', enabled: true, icon: '👘', label: '衣著', type: 'wide', hint: '服飾細節' },
+                { id: 'f_items', enabled: true, icon: '🗡️', label: '法寶', type: 'tags', hint: '隨身法寶/丹藥（頓號分隔）' },
+                { id: 'f_state', enabled: true, icon: '☯️', label: '狀態', type: 'text', hint: '傷勢/靈氣/情緒' },
+            ],
+        },
+    ];
+}
+
+function generateId(prefix = 'id') {
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
 
 const DEFAULT_SETTINGS = {
     enabled: true,
     position: 'top', // 'top' | 'side'
     collapsed: false,
     hideRaw: true,
+    showExtra: true,
+    bindCharacter: true,
     injectPrompt: true,
+    autoPrompt: true,
     promptDepth: 0,
-    promptText: DEFAULT_PROMPT,
+    promptText: '',
+    activeProfileId: 'modern_daily',
+    profiles: createBuiltInProfiles(),
+    characterProfiles: {}, // { [charKey]: profileId }
 };
 
-const FIELD_ICONS = {
+const FIELD_ICONS_FALLBACK = {
     time: '🕐',
     location: '📍',
     affection: '❤️',
@@ -65,13 +124,32 @@ function getSettings() {
     const ctx = getSTContext();
     const store = ctx?.extensionSettings || {};
     if (!store[EXTENSION_NAME]) {
-        store[EXTENSION_NAME] = { ...DEFAULT_SETTINGS };
+        store[EXTENSION_NAME] = {
+            ...DEFAULT_SETTINGS,
+            profiles: createBuiltInProfiles(),
+            characterProfiles: {},
+        };
     }
     const s = store[EXTENSION_NAME];
     for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
         if (s[k] === undefined) {
-            s[k] = v;
+            if (k === 'profiles') {
+                s[k] = createBuiltInProfiles();
+            } else if (k === 'characterProfiles') {
+                s[k] = {};
+            } else {
+                s[k] = v;
+            }
         }
+    }
+    if (!Array.isArray(s.profiles) || s.profiles.length === 0) {
+        s.profiles = createBuiltInProfiles();
+    }
+    if (!s.profiles.some(p => p.id === s.activeProfileId)) {
+        s.activeProfileId = s.profiles[0].id;
+    }
+    if (!s.characterProfiles || typeof s.characterProfiles !== 'object') {
+        s.characterProfiles = {};
     }
     return s;
 }
@@ -80,20 +158,84 @@ function saveSettings() {
     getSTContext()?.saveSettingsDebounced?.();
 }
 
-function classifyField(label) {
-    const low = label.trim().toLowerCase();
-    if (/時間|时间|日期|time|date/.test(low)) return 'time';
-    if (/地點|地点|場景|场景|位置|location|place/.test(low)) return 'location';
+function getActiveProfile() {
+    const s = getSettings();
+    return s.profiles.find(p => p.id === s.activeProfileId) || s.profiles[0];
+}
+
+function getCurrentCharacterKey() {
+    const ctx = getSTContext();
+    if (!ctx) return null;
+    if (ctx.groupId) return `group:${ctx.groupId}`;
+    if (ctx.characterId !== undefined && ctx.characters?.[ctx.characterId]) {
+        const ch = ctx.characters[ctx.characterId];
+        return `char:${ch.avatar || ch.name}`;
+    }
+    if (ctx.name2) return `char:${ctx.name2}`;
+    return null;
+}
+
+function buildAutoPrompt(profile) {
+    const enabledFields = (profile?.fields || []).filter(f => f.enabled && f.label.trim());
+    if (enabledFields.length === 0) return '';
+    const lines = enabledFields.map(f => {
+        const hint = (f.hint || '').trim() || (
+            f.type === 'progress' ? '50/100' :
+            f.type === 'tags' ? '項目1、項目2' :
+            '目前狀態'
+        );
+        return `${f.label.trim()}：${hint}`;
+    });
+    return `請在每次回覆的最末尾，附上目前劇情的狀態欄（使用以下格式，隨劇情變化即時更新）：\n<status>\n${lines.join('\n')}\n</status>`;
+}
+
+function syncExtensionPrompt() {
+    const ctx = getSTContext();
+    const setPrompt = ctx?.setExtensionPrompt;
+    const promptTypes = ctx?.extension_prompt_types;
+    const s = getSettings();
+
+    if (s.autoPrompt) {
+        s.promptText = buildAutoPrompt(getActiveProfile());
+        const $promptText = $('#stsp_prompt_text');
+        if ($promptText.length) {
+            $promptText.val(s.promptText);
+        }
+    }
+
+    if (typeof setPrompt !== 'function') return;
+    const inChatType = promptTypes?.IN_CHAT ?? 1;
+    if (s.enabled && s.injectPrompt && s.promptText.trim()) {
+        setPrompt(
+            PROMPT_KEY,
+            s.promptText.trim(),
+            inChatType,
+            Number(s.promptDepth) || 0,
+            false,
+        );
+    } else {
+        setPrompt(PROMPT_KEY, '', inChatType, 0, false);
+    }
+}
+
+function normalizeLabel(label) {
+    return String(label || '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
+function classifyFieldFallback(label) {
+    const low = normalizeLabel(label);
+    if (/時間|时间|日期|時辰|时辰|time|date/.test(low)) return 'time';
+    if (/地點|地点|場景|场景|位置|區域|区域|location|place|zone/.test(low)) return 'location';
     if (/好感|親密|亲密|關係|关系|affection|favor|trust/.test(low)) return 'affection';
     if (/心情|情緒|情绪|狀態|状态|mood|status/.test(low)) return 'mood';
     if (/服裝|服装|穿著|穿着|衣著|衣着|outfit|clothes/.test(low)) return 'outfit';
-    if (/物品|道具|背包|攜帶|携带|items?|inventory/.test(low)) return 'items';
-    if (/體力|体力|生命|血量|hp|stamina/.test(low)) return 'hp';
+    if (/物品|道具|背包|攜帶|携带|法寶|法宝|裝備|装备|items?|inventory|gear/.test(low)) return 'items';
+    if (/體力|体力|生命|血量|魔力|護盾|护盾|hp|mp|stamina|shield/.test(low)) return 'hp';
     return 'default';
 }
 
 function parseProgressValue(valueStr) {
-    const ratioMatch = valueStr.match(/(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+    const ratioMatch = String(valueStr).match(/(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
     if (ratioMatch) {
         const cur = parseFloat(ratioMatch[1]);
         const max = parseFloat(ratioMatch[2]);
@@ -104,7 +246,7 @@ function parseProgressValue(valueStr) {
             };
         }
     }
-    const pctMatch = valueStr.match(/(-?\d+(?:\.\d+)?)\s*%/);
+    const pctMatch = String(valueStr).match(/(-?\d+(?:\.\d+)?)\s*%/);
     if (pctMatch) {
         const val = parseFloat(pctMatch[1]);
         return {
@@ -116,16 +258,14 @@ function parseProgressValue(valueStr) {
 }
 
 function splitItems(valueStr) {
-    return valueStr
+    return String(valueStr)
         .split(/[、,，;；\n]+/)
         .map(item => item.trim())
         .filter(Boolean);
 }
 
-function parseStatusFromText(rawText) {
-    if (!rawText || typeof rawText !== 'string') {
-        return null;
-    }
+function parseRawStatusEntries(rawText) {
+    if (!rawText || typeof rawText !== 'string') return null;
 
     // 1. 優先解析最後一個 <status> / <狀態欄> / <状态栏> 區塊
     const matches = [...rawText.matchAll(STATUS_BLOCK_REGEX)];
@@ -133,29 +273,28 @@ function parseStatusFromText(rawText) {
         const block = matches[matches.length - 1][1].trim();
         if (!block) return null;
 
-        // 1a. 若內容是 JSON
+        // 1a. JSON
         if (block.startsWith('{') && block.endsWith('}')) {
             try {
                 const obj = JSON.parse(block);
-                const fields = Object.entries(obj).map(([k, v]) => ({
-                    key: classifyField(k),
-                    label: k,
-                    value: Array.isArray(v) ? v.join('、') : String(v ?? ''),
-                }));
-                return fields.length ? fields : null;
+                const entries = Object.entries(obj).map(([k, v]) => ({
+                    label: k.trim(),
+                    value: Array.isArray(v) ? v.join('、') : String(v ?? '').trim(),
+                })).filter(e => e.label && e.value);
+                return entries.length ? entries : null;
             } catch {
-                // 解析失敗則退回逐行解析
+                // fallback
             }
         }
 
-        // 1b. 若區塊內使用獨立 XML 標籤
+        // 1b. 區塊內 XML 標籤
         const inlineInside = parseInlineTags(block);
         if (inlineInside && inlineInside.length > 0) {
             return inlineInside;
         }
 
-        // 1c. 逐行解析 Key: Value / Key：Value
-        const fields = [];
+        // 1c. 逐行 Key: Value / Key：Value
+        const entries = [];
         for (const rawLine of block.split(/\r?\n/)) {
             const line = rawLine.trim().replace(/^[-*•]\s*/, '');
             if (!line) continue;
@@ -164,36 +303,83 @@ function parseStatusFromText(rawText) {
                 const label = sepMatch[1].trim();
                 const value = sepMatch[2].trim();
                 if (label && value) {
-                    fields.push({
-                        key: classifyField(label),
-                        label,
-                        value,
-                    });
+                    entries.push({ label, value });
                 }
             }
         }
-        if (fields.length > 0) {
-            return fields;
-        }
+        if (entries.length > 0) return entries;
     }
 
-    // 2. 回退：解析散落在正文中的獨立標籤
+    // 2. 回退：散落在正文中的獨立標籤
     return parseInlineTags(rawText);
 }
 
 function parseInlineTags(text) {
-    const fields = [];
+    const entries = [];
     for (const def of INLINE_TAG_MAP) {
         const m = text.match(def.regex);
         if (m && m[1].trim()) {
-            fields.push({
-                key: def.key,
-                label: def.label,
-                value: m[1].trim(),
+            entries.push({ label: def.label, value: m[1].trim() });
+        }
+    }
+    return entries.length > 0 ? entries : null;
+}
+
+function mapEntriesToProfileFields(rawEntries) {
+    if (!rawEntries || rawEntries.length === 0) return null;
+
+    const s = getSettings();
+    const profile = getActiveProfile();
+    const configFields = profile?.fields || [];
+
+    const configByNorm = new Map();
+    for (const cf of configFields) {
+        configByNorm.set(normalizeLabel(cf.label), cf);
+    }
+
+    const usedNorms = new Set();
+    const orderedResult = [];
+
+    // 先依目前預設的欄位順序排列已啟用項目
+    for (const cf of configFields) {
+        if (!cf.enabled) continue;
+        const norm = normalizeLabel(cf.label);
+        const match = rawEntries.find(e => normalizeLabel(e.label) === norm);
+        if (match) {
+            usedNorms.add(norm);
+            orderedResult.push({
+                label: cf.label,
+                value: match.value,
+                icon: cf.icon || FIELD_ICONS_FALLBACK[classifyFieldFallback(cf.label)] || '📌',
+                type: cf.type || 'text',
+                fallbackKey: classifyFieldFallback(cf.label),
             });
         }
     }
-    return fields.length > 0 ? fields : null;
+
+    // 再處理不在目前預設內的額外項目（若使用者有開啟 showExtra）
+    if (s.showExtra) {
+        for (const e of rawEntries) {
+            const norm = normalizeLabel(e.label);
+            if (usedNorms.has(norm)) continue;
+            // 若該欄位在預設中明確存在但被關閉（enabled=false），就不要顯示它
+            if (configByNorm.has(norm) && !configByNorm.get(norm).enabled) {
+                continue;
+            }
+            const fk = classifyFieldFallback(e.label);
+            orderedResult.push({
+                label: e.label,
+                value: e.value,
+                icon: FIELD_ICONS_FALLBACK[fk] || '📌',
+                type: fk === 'affection' || fk === 'hp' ? 'progress' :
+                      fk === 'items' ? 'tags' :
+                      fk === 'outfit' ? 'wide' : 'text',
+                fallbackKey: fk,
+            });
+        }
+    }
+
+    return orderedResult.length > 0 ? orderedResult : null;
 }
 
 function stripRawStatusFromDom() {
@@ -217,6 +403,24 @@ function stripRawStatusFromDom() {
     }
 }
 
+function switchProfile(profileId, { bindToChar = true } = {}) {
+    const s = getSettings();
+    if (!s.profiles.some(p => p.id === profileId)) return;
+    s.activeProfileId = profileId;
+
+    if (bindToChar && s.bindCharacter) {
+        const charKey = getCurrentCharacterKey();
+        if (charKey) {
+            s.characterProfiles[charKey] = profileId;
+        }
+    }
+
+    saveSettings();
+    syncProfileUI();
+    syncExtensionPrompt();
+    scanLatestStatus();
+}
+
 function ensurePanelElement() {
     let panel = document.getElementById(PANEL_ID);
     const s = getSettings();
@@ -232,7 +436,8 @@ function ensurePanelElement() {
 
         const header = document.createElement('div');
         header.className = 'stsp-header';
-        header.addEventListener('click', () => {
+        header.addEventListener('click', (ev) => {
+            if (ev.target.closest('.stsp-header-select')) return;
             const settings = getSettings();
             settings.collapsed = !settings.collapsed;
             panel.classList.toggle('stsp-collapsed', settings.collapsed);
@@ -241,7 +446,16 @@ function ensurePanelElement() {
 
         const title = document.createElement('div');
         title.className = 'stsp-title';
-        title.textContent = '📊 狀態欄';
+        title.textContent = '📊';
+
+        const select = document.createElement('select');
+        select.className = 'stsp-header-select';
+        select.id = 'stsp-header-profile';
+        select.title = '快速切換場景預設組';
+        select.addEventListener('click', (ev) => ev.stopPropagation());
+        select.addEventListener('change', (ev) => {
+            switchProfile(ev.target.value, { bindToChar: true });
+        });
 
         const summary = document.createElement('div');
         summary.className = 'stsp-summary';
@@ -250,13 +464,26 @@ function ensurePanelElement() {
         const icon = document.createElement('i');
         icon.className = 'stsp-toggle-icon fa-solid fa-chevron-down';
 
-        header.append(title, summary, icon);
+        header.append(title, select, summary, icon);
 
         const body = document.createElement('div');
         body.className = 'stsp-body';
         body.id = 'stsp-body';
 
         panel.append(header, body);
+    }
+
+    // 同步標題列下拉選單選項
+    const headerSelect = panel.querySelector('#stsp-header-profile');
+    if (headerSelect) {
+        headerSelect.innerHTML = '';
+        for (const p of s.profiles) {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = p.name;
+            if (p.id === s.activeProfileId) opt.selected = true;
+            headerSelect.appendChild(opt);
+        }
     }
 
     panel.classList.toggle('stsp-top', s.position === 'top');
@@ -273,10 +500,8 @@ function ensurePanelElement() {
         } else if (panel.parentElement !== document.body) {
             document.body.appendChild(panel);
         }
-    } else {
-        if (panel.parentElement !== document.body) {
-            document.body.appendChild(panel);
-        }
+    } else if (panel.parentElement !== document.body) {
+        document.body.appendChild(panel);
     }
 
     return panel;
@@ -301,10 +526,9 @@ function renderStatus(fields) {
         return;
     }
 
-    // 收合時在標題列顯示摘要（時間 / 地點 / 好感度）
     const summaryParts = [];
     for (const f of fields) {
-        if (f.key === 'time' || f.key === 'location' || f.key === 'affection') {
+        if (f.fallbackKey === 'time' || f.fallbackKey === 'location' || f.fallbackKey === 'affection') {
             summaryParts.push(f.value);
         }
     }
@@ -313,7 +537,7 @@ function renderStatus(fields) {
     for (const field of fields) {
         const card = document.createElement('div');
         card.className = 'stsp-field';
-        if (field.key === 'outfit' || field.key === 'items') {
+        if (field.type === 'wide' || field.type === 'tags') {
             card.classList.add('stsp-wide');
         }
 
@@ -322,15 +546,10 @@ function renderStatus(fields) {
 
         const labelMain = document.createElement('span');
         labelMain.className = 'stsp-label-main';
-        const icon = FIELD_ICONS[field.key] || FIELD_ICONS.default;
-        labelMain.textContent = `${icon} ${field.label}`;
+        labelMain.textContent = `${field.icon} ${field.label}`;
         labelEl.appendChild(labelMain);
 
-        const progress =
-            field.key === 'affection' || field.key === 'hp'
-                ? parseProgressValue(field.value)
-                : null;
-
+        const progress = field.type === 'progress' ? parseProgressValue(field.value) : null;
         if (progress) {
             const pctText = document.createElement('span');
             pctText.textContent = progress.text;
@@ -344,10 +563,13 @@ function renderStatus(fields) {
             barWrap.className = 'stsp-progress-wrap';
             const bar = document.createElement('div');
             bar.className = 'stsp-progress-bar';
+            if (/魔力|護盾|护盾|體力|体力|mp|shield|stamina/i.test(field.label)) {
+                bar.classList.add('stsp-bar-alt');
+            }
             bar.style.width = `${progress.percent}%`;
             barWrap.appendChild(bar);
             card.appendChild(barWrap);
-        } else if (field.key === 'items') {
+        } else if (field.type === 'tags') {
             const tagsWrap = document.createElement('div');
             tagsWrap.className = 'stsp-tags';
             const items = splitItems(field.value);
@@ -387,13 +609,12 @@ function scanLatestStatus() {
     const chat = context?.chat || [];
     let latestFields = null;
 
-    // 從最新訊息往回找，直到找到最近一次出現的有效狀態欄
     for (let i = chat.length - 1; i >= 0; i--) {
         const msg = chat[i];
         if (!msg || msg.is_user || msg.is_system) continue;
-        const parsed = parseStatusFromText(msg.mes);
-        if (parsed && parsed.length > 0) {
-            latestFields = parsed;
+        const rawEntries = parseRawStatusEntries(msg.mes);
+        if (rawEntries && rawEntries.length > 0) {
+            latestFields = mapEntriesToProfileFields(rawEntries);
             break;
         }
     }
@@ -402,85 +623,403 @@ function scanLatestStatus() {
     stripRawStatusFromDom();
 }
 
-function syncExtensionPrompt() {
-    const ctx = getSTContext();
-    const setPrompt = ctx?.setExtensionPrompt;
-    const promptTypes = ctx?.extension_prompt_types;
-    if (typeof setPrompt !== 'function') return;
-
+function maybeApplyCharacterProfile() {
     const s = getSettings();
-    const inChatType = promptTypes?.IN_CHAT ?? 1;
-    if (s.enabled && s.injectPrompt && s.promptText.trim()) {
-        setPrompt(
-            PROMPT_KEY,
-            s.promptText.trim(),
-            inChatType,
-            Number(s.promptDepth) || 0,
-            false,
-        );
-    } else {
-        setPrompt(PROMPT_KEY, '', inChatType, 0, false);
+    if (!s.bindCharacter) return;
+    const charKey = getCurrentCharacterKey();
+    if (!charKey) return;
+    const boundId = s.characterProfiles[charKey];
+    if (boundId && boundId !== s.activeProfileId && s.profiles.some(p => p.id === boundId)) {
+        s.activeProfileId = boundId;
+        saveSettings();
+        syncProfileUI();
+        syncExtensionPrompt();
     }
+}
+
+function renderFieldsEditor() {
+    const container = document.getElementById('stsp_fields_list');
+    if (!container) return;
+    container.innerHTML = '';
+
+    const profile = getActiveProfile();
+    if (!profile) return;
+
+    const fields = profile.fields || [];
+    fields.forEach((field, idx) => {
+        const row = document.createElement('div');
+        row.className = 'stsp-field-editor';
+        if (!field.enabled) row.classList.add('stsp-disabled');
+
+        // 第一列：啟用勾選 + 圖示 + 欄位名稱
+        const top = document.createElement('div');
+        top.className = 'stsp-fe-top';
+
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = !!field.enabled;
+        chk.title = '啟用或停用此欄位';
+        chk.addEventListener('change', () => {
+            field.enabled = chk.checked;
+            row.classList.toggle('stsp-disabled', !field.enabled);
+            saveSettings();
+            syncExtensionPrompt();
+            scanLatestStatus();
+        });
+
+        const iconInput = document.createElement('input');
+        iconInput.type = 'text';
+        iconInput.className = 'text_pole stsp-fe-icon';
+        iconInput.value = field.icon || '📌';
+        iconInput.title = '欄位圖示 (Emoji)';
+        iconInput.addEventListener('input', () => {
+            field.icon = iconInput.value || '📌';
+            saveSettings();
+            scanLatestStatus();
+        });
+
+        const labelInput = document.createElement('input');
+        labelInput.type = 'text';
+        labelInput.className = 'text_pole stsp-fe-label';
+        labelInput.value = field.label || '';
+        labelInput.placeholder = '欄位名稱';
+        labelInput.addEventListener('input', () => {
+            field.label = labelInput.value;
+            saveSettings();
+            syncExtensionPrompt();
+            scanLatestStatus();
+        });
+
+        top.append(chk, iconInput, labelInput);
+
+        // 第二列：顯示類型 + 提示格式 + 排序/刪除按鈕
+        const bottom = document.createElement('div');
+        bottom.className = 'stsp-fe-bottom';
+
+        const typeSelect = document.createElement('select');
+        typeSelect.className = 'text_pole stsp-fe-type';
+        const types = [
+            ['text', '一般文字'],
+            ['progress', '進度條'],
+            ['tags', '標籤 (Tags)'],
+            ['wide', '整列寬卡片'],
+        ];
+        for (const [val, txt] of types) {
+            const opt = document.createElement('option');
+            opt.value = val;
+            opt.textContent = txt;
+            if (field.type === val) opt.selected = true;
+            typeSelect.appendChild(opt);
+        }
+        typeSelect.addEventListener('change', () => {
+            field.type = typeSelect.value;
+            saveSettings();
+            syncExtensionPrompt();
+            scanLatestStatus();
+        });
+
+        const hintInput = document.createElement('input');
+        hintInput.type = 'text';
+        hintInput.className = 'text_pole stsp-fe-hint';
+        hintInput.value = field.hint || '';
+        hintInput.placeholder = '提示詞範例（如 50/100）';
+        hintInput.addEventListener('input', () => {
+            field.hint = hintInput.value;
+            saveSettings();
+            syncExtensionPrompt();
+        });
+
+        const ops = document.createElement('div');
+        ops.className = 'stsp-fe-ops';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'menu_button';
+        upBtn.textContent = '↑';
+        upBtn.title = '上移';
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener('click', () => {
+            if (idx <= 0) return;
+            [fields[idx - 1], fields[idx]] = [fields[idx], fields[idx - 1]];
+            saveSettings();
+            renderFieldsEditor();
+            syncExtensionPrompt();
+            scanLatestStatus();
+        });
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'menu_button';
+        downBtn.textContent = '↓';
+        downBtn.title = '下移';
+        downBtn.disabled = idx === fields.length - 1;
+        downBtn.addEventListener('click', () => {
+            if (idx >= fields.length - 1) return;
+            [fields[idx], fields[idx + 1]] = [fields[idx + 1], fields[idx]];
+            saveSettings();
+            renderFieldsEditor();
+            syncExtensionPrompt();
+            scanLatestStatus();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'menu_button';
+        delBtn.textContent = '✕';
+        delBtn.title = '刪除此欄位';
+        delBtn.addEventListener('click', () => {
+            fields.splice(idx, 1);
+            saveSettings();
+            renderFieldsEditor();
+            syncExtensionPrompt();
+            scanLatestStatus();
+        });
+
+        ops.append(upBtn, downBtn, delBtn);
+        bottom.append(typeSelect, hintInput, ops);
+        row.append(top, bottom);
+        container.appendChild(row);
+    });
+}
+
+function syncProfileUI() {
+    const s = getSettings();
+    const $select = $('#stsp_profile_select');
+    if ($select.length) {
+        $select.empty();
+        for (const p of s.profiles) {
+            const opt = $('<option>').val(p.id).text(p.name);
+            if (p.id === s.activeProfileId) opt.prop('selected', true);
+            $select.append(opt);
+        }
+    }
+    const $headerSelect = $('#stsp-header-profile');
+    if ($headerSelect.length) {
+        $headerSelect.val(s.activeProfileId);
+    }
+    renderFieldsEditor();
 }
 
 function bindSettingsUI() {
     const s = getSettings();
 
-    const $enabled = $('#stsp_enabled');
-    const $position = $('#stsp_position');
-    const $hideRaw = $('#stsp_hide_raw');
-    const $injectPrompt = $('#stsp_inject_prompt');
-    const $promptDepth = $('#stsp_prompt_depth');
-    const $promptText = $('#stsp_prompt_text');
-
-    $enabled.prop('checked', !!s.enabled).on('change', function () {
+    $('#stsp_enabled').prop('checked', !!s.enabled).on('change', function () {
         s.enabled = !!this.checked;
         saveSettings();
         syncExtensionPrompt();
         scanLatestStatus();
     });
 
-    $position.val(s.position).on('change', function () {
+    $('#stsp_position').val(s.position).on('change', function () {
         s.position = this.value === 'side' ? 'side' : 'top';
         saveSettings();
         scanLatestStatus();
     });
 
-    $hideRaw.prop('checked', !!s.hideRaw).on('change', function () {
+    $('#stsp_hide_raw').prop('checked', !!s.hideRaw).on('change', function () {
         s.hideRaw = !!this.checked;
         saveSettings();
         scanLatestStatus();
     });
 
-    $injectPrompt.prop('checked', !!s.injectPrompt).on('change', function () {
+    $('#stsp_show_extra').prop('checked', !!s.showExtra).on('change', function () {
+        s.showExtra = !!this.checked;
+        saveSettings();
+        scanLatestStatus();
+    });
+
+    $('#stsp_bind_character').prop('checked', !!s.bindCharacter).on('change', function () {
+        s.bindCharacter = !!this.checked;
+        saveSettings();
+    });
+
+    $('#stsp_profile_select').on('change', function () {
+        switchProfile(this.value, { bindToChar: true });
+    });
+
+    $('#stsp_profile_new').on('click', () => {
+        const name = prompt('請輸入新場景預設組名稱：', '自訂預設');
+        if (!name || !name.trim()) return;
+        const newProfile = {
+            id: generateId('prof'),
+            name: name.trim(),
+            fields: [
+                { id: generateId('f'), enabled: true, icon: '🕐', label: '時間', type: 'text', hint: '目前時間' },
+                { id: generateId('f'), enabled: true, icon: '📍', label: '地點', type: 'text', hint: '目前場景' },
+                { id: generateId('f'), enabled: true, icon: '❤️', label: '好感度', type: 'progress', hint: '50/100' },
+            ],
+        };
+        s.profiles.push(newProfile);
+        switchProfile(newProfile.id, { bindToChar: true });
+    });
+
+    $('#stsp_profile_dup').on('click', () => {
+        const current = getActiveProfile();
+        if (!current) return;
+        const name = prompt('請輸入複製後的名稱：', `${current.name} (副本)`);
+        if (!name || !name.trim()) return;
+        const cloned = {
+            id: generateId('prof'),
+            name: name.trim(),
+            fields: (current.fields || []).map(f => ({ ...f, id: generateId('f') })),
+        };
+        s.profiles.push(cloned);
+        switchProfile(cloned.id, { bindToChar: true });
+    });
+
+    $('#stsp_profile_rename').on('click', () => {
+        const current = getActiveProfile();
+        if (!current) return;
+        const name = prompt('請輸入新名稱：', current.name);
+        if (!name || !name.trim()) return;
+        current.name = name.trim();
+        saveSettings();
+        syncProfileUI();
+        ensurePanelElement();
+    });
+
+    $('#stsp_profile_delete').on('click', () => {
+        if (s.profiles.length <= 1) {
+            alert('至少需要保留一組預設！');
+            return;
+        }
+        const current = getActiveProfile();
+        if (!current) return;
+        if (!confirm(`確定要刪除「${current.name}」嗎？`)) return;
+        s.profiles = s.profiles.filter(p => p.id !== current.id);
+        s.activeProfileId = s.profiles[0].id;
+        saveSettings();
+        syncProfileUI();
+        syncExtensionPrompt();
+        scanLatestStatus();
+    });
+
+    $('#stsp_profile_export').on('click', () => {
+        const payload = JSON.stringify(
+            { version: 1, profiles: s.profiles },
+            null,
+            2,
+        );
+        const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'st-status-panel-profiles.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    });
+
+    $('#stsp_profile_import').on('click', () => {
+        $('#stsp_profile_import_file').trigger('click');
+    });
+
+    $('#stsp_profile_import_file').on('change', async function () {
+        const file = this.files?.[0];
+        this.value = '';
+        if (!file) return;
+        try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            const list = Array.isArray(parsed) ? parsed : parsed?.profiles;
+            if (!Array.isArray(list) || list.length === 0) {
+                alert('匯入失敗：找不到有效的預設組列表。');
+                return;
+            }
+            let count = 0;
+            for (const p of list) {
+                if (!p || !p.name || !Array.isArray(p.fields)) continue;
+                s.profiles.push({
+                    id: generateId('prof'),
+                    name: String(p.name).trim(),
+                    fields: p.fields.map(f => ({
+                        id: generateId('f'),
+                        enabled: f.enabled !== false,
+                        icon: String(f.icon || '📌'),
+                        label: String(f.label || '').trim(),
+                        type: ['text', 'progress', 'tags', 'wide'].includes(f.type) ? f.type : 'text',
+                        hint: String(f.hint || ''),
+                    })),
+                });
+                count++;
+            }
+            if (count > 0) {
+                s.activeProfileId = s.profiles[s.profiles.length - 1].id;
+                saveSettings();
+                syncProfileUI();
+                syncExtensionPrompt();
+                scanLatestStatus();
+                alert(`已成功匯入 ${count} 組場景預設！`);
+            } else {
+                alert('匯入失敗：檔案內容格式不符。');
+            }
+        } catch (err) {
+            alert(`匯入失敗：${err.message}`);
+        }
+    });
+
+    $('#stsp_add_field').on('click', () => {
+        const current = getActiveProfile();
+        if (!current) return;
+        current.fields.push({
+            id: generateId('f'),
+            enabled: true,
+            icon: '📌',
+            label: '新欄位',
+            type: 'text',
+            hint: '請填寫狀態',
+        });
+        saveSettings();
+        renderFieldsEditor();
+        syncExtensionPrompt();
+    });
+
+    $('#stsp_inject_prompt').prop('checked', !!s.injectPrompt).on('change', function () {
         s.injectPrompt = !!this.checked;
         saveSettings();
         syncExtensionPrompt();
     });
 
-    $promptDepth.val(s.promptDepth).on('input', function () {
+    $('#stsp_auto_prompt').prop('checked', !!s.autoPrompt).on('change', function () {
+        s.autoPrompt = !!this.checked;
+        $('#stsp_prompt_text').prop('readonly', s.autoPrompt);
+        saveSettings();
+        syncExtensionPrompt();
+    });
+
+    $('#stsp_prompt_depth').val(s.promptDepth).on('input', function () {
         const val = parseInt(this.value, 10);
         s.promptDepth = Number.isNaN(val) ? 0 : Math.max(0, Math.min(10, val));
         saveSettings();
         syncExtensionPrompt();
     });
 
-    $promptText.val(s.promptText).on('input', function () {
-        s.promptText = this.value;
-        saveSettings();
-        syncExtensionPrompt();
-    });
-
-    $('#stsp_reset_prompt').on('click', () => {
-        s.promptText = DEFAULT_PROMPT;
-        $promptText.val(DEFAULT_PROMPT);
-        saveSettings();
-        syncExtensionPrompt();
-    });
+    $('#stsp_prompt_text')
+        .prop('readonly', !!s.autoPrompt)
+        .val(s.autoPrompt ? buildAutoPrompt(getActiveProfile()) : s.promptText)
+        .on('input', function () {
+            if (s.autoPrompt) return;
+            s.promptText = this.value;
+            saveSettings();
+            syncExtensionPrompt();
+        });
 
     $('#stsp_rescan_btn').on('click', () => {
         scanLatestStatus();
     });
+
+    $('#stsp_reset_all_profiles').on('click', () => {
+        if (!confirm('確定要還原 4 組內建預設（現代日常 / 奇幻冒險 / 科幻 / 古風）嗎？')) return;
+        s.profiles = createBuiltInProfiles();
+        s.activeProfileId = s.profiles[0].id;
+        saveSettings();
+        syncProfileUI();
+        syncExtensionPrompt();
+        scanLatestStatus();
+    });
+
+    syncProfileUI();
 }
 
 async function loadSettingsHtml() {
@@ -512,6 +1051,7 @@ jQuery(async () => {
         console.error('[st-status-panel] Failed to load settings UI:', err);
     }
 
+    maybeApplyCharacterProfile();
     syncExtensionPrompt();
     scanLatestStatus();
 
@@ -519,17 +1059,25 @@ jQuery(async () => {
     const eventSource = ctx?.eventSource;
     const event_types = ctx?.eventTypes || ctx?.event_types;
     if (eventSource && event_types) {
+        const onChatChanged = () => {
+            setTimeout(() => {
+                maybeApplyCharacterProfile();
+                scanLatestStatus();
+            }, 120);
+        };
         const onChatUpdate = () => setTimeout(scanLatestStatus, 100);
-        const events = [
-            event_types.APP_READY,
-            event_types.CHAT_CHANGED,
+
+        if (event_types.APP_READY) eventSource.on(event_types.APP_READY, onChatChanged);
+        if (event_types.CHAT_CHANGED) eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
+
+        const updateEvents = [
             event_types.MESSAGE_RECEIVED,
             event_types.MESSAGE_EDITED,
             event_types.MESSAGE_DELETED,
             event_types.MESSAGE_SWIPED,
             event_types.CHARACTER_MESSAGE_RENDERED,
         ].filter(Boolean);
-        for (const ev of events) {
+        for (const ev of updateEvents) {
             eventSource.on(ev, onChatUpdate);
         }
     }
