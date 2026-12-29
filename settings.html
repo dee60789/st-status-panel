@@ -1,0 +1,47 @@
+<div class="stsp-settings">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>狀態欄面板 (Status Panel)</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <label class="checkbox_label">
+                <input id="stsp_enabled" type="checkbox" />
+                <span>啟用狀態欄面板</span>
+            </label>
+
+            <div class="stsp-row">
+                <label for="stsp_position">顯示位置</label>
+                <select id="stsp_position" class="text_pole">
+                    <option value="top">聊天區上方（適合手機 / Termux）</option>
+                    <option value="side">右側浮動面板（可收合）</option>
+                </select>
+            </div>
+
+            <label class="checkbox_label">
+                <input id="stsp_hide_raw" type="checkbox" />
+                <span>隱藏訊息內原始 &lt;status&gt; 標籤</span>
+            </label>
+
+            <label class="checkbox_label">
+                <input id="stsp_inject_prompt" type="checkbox" />
+                <span>自動注入狀態欄格式提示詞</span>
+            </label>
+
+            <div class="stsp-row">
+                <label for="stsp_prompt_depth">注入深度（Depth，0 為最末尾）</label>
+                <input id="stsp_prompt_depth" class="text_pole" type="number" min="0" max="10" step="1" />
+            </div>
+
+            <div class="stsp-row">
+                <label for="stsp_prompt_text">格式提示詞內容</label>
+                <textarea id="stsp_prompt_text" class="text_pole" rows="8"></textarea>
+            </div>
+
+            <div class="stsp-actions">
+                <button id="stsp_reset_prompt" class="menu_button" type="button">還原預設提示詞</button>
+                <button id="stsp_rescan_btn" class="menu_button" type="button">重新掃描對話</button>
+            </div>
+        </div>
+    </div>
+</div>

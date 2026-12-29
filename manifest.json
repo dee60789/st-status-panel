@@ -1,0 +1,11 @@
+{
+    "display_name": "狀態欄面板 (Status Panel)",
+    "loading_order": 9,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "dee6078",
+    "version": "1.0.0",
+    "homePage": "https://github.com/dee60789/st-status-panel"
+}
