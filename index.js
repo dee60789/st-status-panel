@@ -1,20 +1,23 @@
-import {
-    extension_settings,
-    getContext,
-    loadExtensionTemplateAsync,
-} from '../../../extensions.js';
-import {
-    saveSettingsDebounced,
-    eventSource,
-    event_types,
-    setExtensionPrompt,
-    extension_prompt_types,
-} from '../../../../script.js';
-
 const EXTENSION_NAME = 'st-status-panel';
-const EXTENSION_FOLDER = `third-party/${EXTENSION_NAME}`;
 const PROMPT_KEY = 'st_status_panel_prompt';
 const PANEL_ID = 'stsp-panel';
+
+function getSTContext() {
+    return globalThis.SillyTavern?.getContext?.() || null;
+}
+
+function getExtensionFolder() {
+    try {
+        const url = new URL(import.meta.url);
+        const match = url.pathname.match(/\/extensions\/(.+?)\/index\.js$/i);
+        if (match && match[1]) {
+            return decodeURIComponent(match[1]);
+        }
+    } catch {
+        // ignore
+    }
+    return `third-party/${EXTENSION_NAME}`;
+}
 
 const DEFAULT_PROMPT = `請在每次回覆的最末尾，附上目前劇情的狀態欄（使用以下格式，隨劇情變化即時更新）：
 <status>
@@ -59,16 +62,22 @@ const INLINE_TAG_MAP = [
 ];
 
 function getSettings() {
-    if (!extension_settings[EXTENSION_NAME]) {
-        extension_settings[EXTENSION_NAME] = { ...DEFAULT_SETTINGS };
+    const ctx = getSTContext();
+    const store = ctx?.extensionSettings || {};
+    if (!store[EXTENSION_NAME]) {
+        store[EXTENSION_NAME] = { ...DEFAULT_SETTINGS };
     }
-    const s = extension_settings[EXTENSION_NAME];
+    const s = store[EXTENSION_NAME];
     for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
         if (s[k] === undefined) {
             s[k] = v;
         }
     }
     return s;
+}
+
+function saveSettings() {
+    getSTContext()?.saveSettingsDebounced?.();
 }
 
 function classifyField(label) {
@@ -227,7 +236,7 @@ function ensurePanelElement() {
             const settings = getSettings();
             settings.collapsed = !settings.collapsed;
             panel.classList.toggle('stsp-collapsed', settings.collapsed);
-            saveSettingsDebounced();
+            saveSettings();
         });
 
         const title = document.createElement('div');
@@ -374,7 +383,7 @@ function scanLatestStatus() {
         return;
     }
 
-    const context = getContext();
+    const context = getSTContext();
     const chat = context?.chat || [];
     let latestFields = null;
 
@@ -394,17 +403,23 @@ function scanLatestStatus() {
 }
 
 function syncExtensionPrompt() {
+    const ctx = getSTContext();
+    const setPrompt = ctx?.setExtensionPrompt;
+    const promptTypes = ctx?.extension_prompt_types;
+    if (typeof setPrompt !== 'function') return;
+
     const s = getSettings();
+    const inChatType = promptTypes?.IN_CHAT ?? 1;
     if (s.enabled && s.injectPrompt && s.promptText.trim()) {
-        setExtensionPrompt(
+        setPrompt(
             PROMPT_KEY,
             s.promptText.trim(),
-            extension_prompt_types.IN_CHAT,
+            inChatType,
             Number(s.promptDepth) || 0,
             false,
         );
     } else {
-        setExtensionPrompt(PROMPT_KEY, '', extension_prompt_types.IN_CHAT, 0, false);
+        setPrompt(PROMPT_KEY, '', inChatType, 0, false);
     }
 }
 
@@ -420,46 +435,46 @@ function bindSettingsUI() {
 
     $enabled.prop('checked', !!s.enabled).on('change', function () {
         s.enabled = !!this.checked;
-        saveSettingsDebounced();
+        saveSettings();
         syncExtensionPrompt();
         scanLatestStatus();
     });
 
     $position.val(s.position).on('change', function () {
         s.position = this.value === 'side' ? 'side' : 'top';
-        saveSettingsDebounced();
+        saveSettings();
         scanLatestStatus();
     });
 
     $hideRaw.prop('checked', !!s.hideRaw).on('change', function () {
         s.hideRaw = !!this.checked;
-        saveSettingsDebounced();
+        saveSettings();
         scanLatestStatus();
     });
 
     $injectPrompt.prop('checked', !!s.injectPrompt).on('change', function () {
         s.injectPrompt = !!this.checked;
-        saveSettingsDebounced();
+        saveSettings();
         syncExtensionPrompt();
     });
 
     $promptDepth.val(s.promptDepth).on('input', function () {
         const val = parseInt(this.value, 10);
         s.promptDepth = Number.isNaN(val) ? 0 : Math.max(0, Math.min(10, val));
-        saveSettingsDebounced();
+        saveSettings();
         syncExtensionPrompt();
     });
 
     $promptText.val(s.promptText).on('input', function () {
         s.promptText = this.value;
-        saveSettingsDebounced();
+        saveSettings();
         syncExtensionPrompt();
     });
 
     $('#stsp_reset_prompt').on('click', () => {
         s.promptText = DEFAULT_PROMPT;
         $promptText.val(DEFAULT_PROMPT);
-        saveSettingsDebounced();
+        saveSettings();
         syncExtensionPrompt();
     });
 
@@ -468,20 +483,54 @@ function bindSettingsUI() {
     });
 }
 
-jQuery(async () => {
-    const settingsHtml = await loadExtensionTemplateAsync(EXTENSION_FOLDER, 'settings');
-    $('#extensions_settings2').append(settingsHtml);
+async function loadSettingsHtml() {
+    const ctx = getSTContext();
+    const folder = getExtensionFolder();
+    if (typeof ctx?.renderExtensionTemplateAsync === 'function') {
+        try {
+            return await ctx.renderExtensionTemplateAsync(folder, 'settings');
+        } catch (err) {
+            console.warn('[st-status-panel] renderExtensionTemplateAsync failed, falling back to fetch:', err);
+        }
+    }
+    const resp = await fetch(new URL('./settings.html', import.meta.url));
+    if (!resp.ok) {
+        throw new Error(`Failed to fetch settings.html: ${resp.status}`);
+    }
+    return await resp.text();
+}
 
-    bindSettingsUI();
+jQuery(async () => {
+    try {
+        const settingsHtml = await loadSettingsHtml();
+        const $target = $('#extensions_settings2').length
+            ? $('#extensions_settings2')
+            : $('#extensions_settings');
+        $target.append(settingsHtml);
+        bindSettingsUI();
+    } catch (err) {
+        console.error('[st-status-panel] Failed to load settings UI:', err);
+    }
+
     syncExtensionPrompt();
     scanLatestStatus();
 
-    const onChatUpdate = () => setTimeout(scanLatestStatus, 100);
-
-    eventSource.on(event_types.CHAT_CHANGED, onChatUpdate);
-    eventSource.on(event_types.MESSAGE_RECEIVED, onChatUpdate);
-    eventSource.on(event_types.MESSAGE_EDITED, onChatUpdate);
-    eventSource.on(event_types.MESSAGE_DELETED, onChatUpdate);
-    eventSource.on(event_types.MESSAGE_SWIPED, onChatUpdate);
-    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, onChatUpdate);
+    const ctx = getSTContext();
+    const eventSource = ctx?.eventSource;
+    const event_types = ctx?.eventTypes || ctx?.event_types;
+    if (eventSource && event_types) {
+        const onChatUpdate = () => setTimeout(scanLatestStatus, 100);
+        const events = [
+            event_types.APP_READY,
+            event_types.CHAT_CHANGED,
+            event_types.MESSAGE_RECEIVED,
+            event_types.MESSAGE_EDITED,
+            event_types.MESSAGE_DELETED,
+            event_types.MESSAGE_SWIPED,
+            event_types.CHARACTER_MESSAGE_RENDERED,
+        ].filter(Boolean);
+        for (const ev of events) {
+            eventSource.on(ev, onChatUpdate);
+        }
+    }
 });
