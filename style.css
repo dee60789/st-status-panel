@@ -1,10 +1,27 @@
-/* 聊天區上方條形面板 */
+/* 隱藏原始狀態標籤（支援 DOM 標籤、程式碼區塊與跨段落隱藏） */
+body.stsp-hide-raw #chat .mes_text status,
+body.stsp-hide-raw #chat .mes_text 狀態欄,
+body.stsp-hide-raw #chat .mes_text 状态栏,
+#chat .mes_text .stsp-raw-hidden {
+    display: none !important;
+}
+
+/* 聊天區上方嵌入式條形面板（防 flex 壓縮，適配雙摺疊螢幕） */
 #stsp-panel.stsp-top {
+    display: flex !important;
+    flex-direction: column;
+    flex: 0 0 auto !important;
     position: relative;
-    margin: 6px 8px 4px 8px;
+    width: calc(100% - 12px);
+    max-width: 100%;
+    min-height: 34px;
+    max-height: min(36vh, 260px);
+    max-height: min(36dvh, 260px);
+    margin: 4px auto;
+    box-sizing: border-box;
     border-radius: 10px;
     border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.16));
-    background: var(--SmartThemeBlurTintColor, rgba(24, 24, 30, 0.88));
+    background: var(--SmartThemeBlurTintColor, rgba(24, 24, 30, 0.9));
     color: var(--SmartThemeBodyColor, #f2f2f2);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
@@ -14,13 +31,43 @@
     font-size: 0.88em;
 }
 
+/* 畫面頂部固定懸浮條（雙摺疊 / 自訂主題最穩） */
+#stsp-panel.stsp-fixed-top {
+    display: flex !important;
+    flex-direction: column;
+    position: fixed;
+    top: calc(var(--topBarBlockSize, 42px) + env(safe-area-inset-top, 0px) + 4px);
+    left: calc(env(safe-area-inset-left, 0px) + 6px);
+    right: calc(env(safe-area-inset-right, 0px) + 6px);
+    width: auto;
+    max-width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 12px);
+    min-height: 34px;
+    max-height: min(36vh, 260px);
+    max-height: min(36dvh, 260px);
+    box-sizing: border-box;
+    border-radius: 10px;
+    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+    background: var(--SmartThemeBlurTintColor, rgba(24, 24, 30, 0.94));
+    color: var(--SmartThemeBodyColor, #f2f2f2);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    z-index: 2500;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+    font-size: 0.88em;
+}
+
 /* 右側浮動面板 */
 #stsp-panel.stsp-side {
+    display: flex !important;
+    flex-direction: column;
     position: fixed;
-    top: 56px;
-    right: 10px;
-    width: min(310px, calc(100vw - 20px));
+    top: calc(var(--topBarBlockSize, 42px) + env(safe-area-inset-top, 0px) + 8px);
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+    width: min(310px, calc(100vw - 16px));
     max-height: calc(100vh - 120px);
+    max-height: calc(100dvh - 120px);
+    box-sizing: border-box;
     border-radius: 12px;
     border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.18));
     background: var(--SmartThemeBlurTintColor, rgba(24, 24, 30, 0.92));
@@ -34,19 +81,21 @@
 }
 
 #stsp-panel.stsp-collapsed .stsp-body {
-    display: none;
+    display: none !important;
 }
 
 .stsp-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex: 0 0 auto;
+    min-width: 0;
     padding: 5px 10px;
     background: rgba(255, 255, 255, 0.05);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     cursor: pointer;
     user-select: none;
-    gap: 8px;
+    gap: 6px;
 }
 
 #stsp-panel.stsp-collapsed .stsp-header {
@@ -98,14 +147,20 @@
     flex-direction: column;
     gap: 6px;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    flex: 1 1 auto;
+    min-height: 0;
     max-height: calc(100vh - 175px);
+    max-height: calc(100dvh - 175px);
 }
 
-.stsp-top .stsp-body {
+.stsp-top .stsp-body,
+.stsp-fixed-top .stsp-body {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-    gap: 6px 10px;
-    max-height: 240px;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 6px 8px;
+    max-height: min(28vh, 205px);
+    max-height: min(28dvh, 205px);
 }
 
 .stsp-empty {
@@ -118,10 +173,36 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    min-width: 0;
     padding: 5px 8px;
     border-radius: 8px;
     background: rgba(255, 255, 255, 0.04);
     border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* 雙摺疊外螢幕（窄寬度）自適應 */
+@media (max-width: 480px) {
+    #stsp-panel.stsp-top,
+    #stsp-panel.stsp-fixed-top {
+        font-size: 0.82em;
+    }
+
+    .stsp-header {
+        padding: 4px 8px;
+        gap: 5px;
+    }
+
+    .stsp-header-select {
+        max-width: 96px;
+        font-size: 0.84em;
+    }
+
+    .stsp-top .stsp-body,
+    .stsp-fixed-top .stsp-body {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 6px 8px 8px 8px;
+        gap: 5px 6px;
+    }
 }
 
 .stsp-field.stsp-wide {

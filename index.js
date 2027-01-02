@@ -109,7 +109,29 @@ const FIELD_ICONS_FALLBACK = {
     default: '📌',
 };
 
-const STATUS_BLOCK_REGEX = /<(?:status|狀態欄|状态栏)>([\s\S]*?)<\/(?:status|狀態欄|状态栏)>/gi;
+const STATUS_TAG_NAME = '(?:status|狀態欄|状态栏)';
+const STATUS_BLOCK_REGEX = new RegExp(`<${STATUS_TAG_NAME}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${STATUS_TAG_NAME}\\s*>`, 'gi');
+const STATUS_OPEN_TEXT_REGEX = new RegExp(`<${STATUS_TAG_NAME}(?:\\s[^>]*)?>`, 'i');
+const STATUS_CLOSE_TEXT_REGEX = new RegExp(`<\\/${STATUS_TAG_NAME}\\s*>`, 'i');
+const STATUS_PRE_FULL_REGEX = new RegExp(`^<${STATUS_TAG_NAME}(?:\\s[^>]*)?>[\\s\\S]*?<\\/${STATUS_TAG_NAME}\\s*>$`, 'i');
+const STATUS_PRE_OPEN_REGEX = new RegExp(`^<${STATUS_TAG_NAME}(?:\\s[^>]*)?>`, 'i');
+const STATUS_HTML_BLOCK_REGEX = new RegExp(
+    `(?:&lt;|<)${STATUS_TAG_NAME}(?:\\s[^&<>]*?)?(?:&gt;|>)[\\s\\S]*?(?:&lt;|<)\\/${STATUS_TAG_NAME}\\s*(?:&gt;|>)`,
+    'gi',
+);
+const STATUS_HTML_UNCLOSED_REGEX = new RegExp(
+    `(?:&lt;|<)${STATUS_TAG_NAME}(?:\\s[^&<>]*?)?(?:&gt;|>)[\\s\\S]*$`,
+    'gi',
+);
+const STATUS_INLINE_TAG_NAMES = '(?:time|時間|时间|location|地點|地点|affection|favor|好感度|好感|mood|心情|情緒|情绪|outfit|clothes|服裝|服装|穿著|穿着|items|inventory|物品|道具|背包)';
+const STATUS_INLINE_HTML_REGEX = new RegExp(
+    `(?:&lt;|<)${STATUS_INLINE_TAG_NAMES}(?:\\s[^&<>]*?)?(?:&gt;|>)[\\s\\S]*?(?:&lt;|<)\\/${STATUS_INLINE_TAG_NAMES}\\s*(?:&gt;|>)`,
+    'gi',
+);
+
+let _chatObserver = null;
+let _hideRawScheduled = false;
+let _isMutatingDom = false;
 
 const INLINE_TAG_MAP = [
     { key: 'time', label: '時間', regex: /<(?:time|時間|时间)>([\s\S]*?)<\/(?:time|時間|时间)>/i },
@@ -382,24 +404,205 @@ function mapEntriesToProfileFields(rawEntries) {
     return orderedResult.length > 0 ? orderedResult : null;
 }
 
-function stripRawStatusFromDom() {
+function syncHideRawBodyClass() {
     const s = getSettings();
-    if (!s.enabled || !s.hideRaw) return;
+    document.body.classList.toggle('stsp-hide-raw', !!(s.enabled && s.hideRaw));
+}
 
-    const nodes = document.querySelectorAll('#chat .mes_text');
-    for (const node of nodes) {
-        if (node.dataset.stspRawHidden === '1') continue;
-        const html = node.innerHTML;
-        if (!/&lt;(?:status|狀態欄|状态栏)&gt;/i.test(html) && !/<(?:status|狀態欄|状态栏)>/i.test(html)) {
+function unhideRawStatusInDom() {
+    const hiddenEls = document.querySelectorAll('#chat .mes_text .stsp-raw-hidden');
+    for (const el of hiddenEls) {
+        if (el.tagName === 'SPAN' && el.dataset.stspWrapped === '1') {
+            el.replaceWith(...el.childNodes);
+        } else {
+            el.classList.remove('stsp-raw-hidden');
+        }
+    }
+}
+
+function hideElement(el) {
+    if (el && !el.classList.contains('stsp-raw-hidden')) {
+        el.classList.add('stsp-raw-hidden');
+    }
+}
+
+function stripRawStatusInMesNode(node) {
+    if (!node) return;
+
+    // 1. 程式碼區塊 <pre>（常見於 Gemini 用 ```xml 包裹 <status>...</status>，含 hljs <span> 著色）
+    const pres = node.querySelectorAll('pre');
+    for (const pre of pres) {
+        if (pre.classList.contains('stsp-raw-hidden')) continue;
+        const text = (pre.textContent || '').trim();
+        if (STATUS_PRE_FULL_REGEX.test(text) || STATUS_PRE_OPEN_REGEX.test(text)) {
+            hideElement(pre);
+        }
+    }
+
+    // 2. 直接被瀏覽器當成自訂 DOM 標籤的 <status> / <狀態欄> / <状态栏>
+    const customTags = node.querySelectorAll('status, 狀態欄, 状态栏');
+    for (const tag of customTags) {
+        hideElement(tag);
+    }
+
+    // 3. 跨段落 <p> 的轉義標籤（例：<p>&lt;status&gt;</p><p>時間：...</p><p>&lt;/status&gt;</p>）
+    const children = Array.from(node.children);
+    let inStatusBlock = false;
+    for (const child of children) {
+        if (child.tagName === 'PRE' || child.classList.contains('stsp-raw-hidden')) continue;
+        const txt = (child.textContent || '').trim();
+        if (!inStatusBlock) {
+            const hasOpen = STATUS_OPEN_TEXT_REGEX.test(txt);
+            const hasClose = STATUS_CLOSE_TEXT_REGEX.test(txt);
+            if (hasOpen && !hasClose) {
+                // 若該段落開頭就是狀態標籤，整段隱藏並繼續往後隱藏直到遇到結束標籤
+                if (STATUS_PRE_OPEN_REGEX.test(txt)) {
+                    hideElement(child);
+                } else {
+                    // 該段落前半段還有正文，只隱藏後半段
+                    const rawHtml = child.innerHTML;
+                    const updated = rawHtml.replace(
+                        STATUS_HTML_UNCLOSED_REGEX,
+                        '<span class="stsp-raw-hidden" data-stsp-wrapped="1">$&</span>',
+                    );
+                    if (updated !== rawHtml) {
+                        child.innerHTML = updated;
+                    }
+                }
+                inStatusBlock = true;
+            }
+        } else {
+            const hasClose = STATUS_CLOSE_TEXT_REGEX.test(txt);
+            hideElement(child);
+            if (hasClose) {
+                inStatusBlock = false;
+            }
+        }
+    }
+
+    // 4. 單一段落或內嵌的 <status>...</status>（含 &lt;status&gt; 轉義、跨 <br>、獨立標籤）
+    const targets = children.length > 0 ? children : [node];
+    for (const el of targets) {
+        if (el.tagName === 'PRE' || el.classList.contains('stsp-raw-hidden')) continue;
+        const textCheck = el.textContent || '';
+        const hasStatusToken =
+            STATUS_OPEN_TEXT_REGEX.test(textCheck) ||
+            STATUS_CLOSE_TEXT_REGEX.test(textCheck) ||
+            /<(?:time|時間|时间|location|地點|地点|affection|favor|好感度|好感|mood|心情|情緒|情绪|outfit|clothes|服裝|服装|穿著|穿着|items|inventory|物品|道具|背包)(?:\s[^>]*)?>/i.test(textCheck);
+        if (!hasStatusToken) continue;
+
+        const origHtml = el.innerHTML;
+        let nextHtml = origHtml;
+
+        // 避免重複包裹
+        if (origHtml.includes('data-stsp-wrapped="1"')) {
             continue;
         }
-        const cleaned = html
-            .replace(/&lt;(?:status|狀態欄|状态栏)&gt;[\s\S]*?&lt;\/(?:status|狀態欄|状态栏)&gt;/gi, '')
-            .replace(/<(?:status|狀態欄|状态栏)>[\s\S]*?<\/(?:status|狀態欄|状态栏)>/gi, '');
-        if (cleaned !== html) {
-            node.innerHTML = cleaned.trim();
-            node.dataset.stspRawHidden = '1';
+
+        // 先處理完整閉合的 <status>...</status>
+        nextHtml = nextHtml.replace(
+            STATUS_HTML_BLOCK_REGEX,
+            '<span class="stsp-raw-hidden" data-stsp-wrapped="1">$&</span>',
+        );
+
+        // 若串流中尚未輸出完結束標籤，也先隱藏尾端避免閃爍
+        if (nextHtml === origHtml && STATUS_OPEN_TEXT_REGEX.test(textCheck) && !STATUS_CLOSE_TEXT_REGEX.test(textCheck)) {
+            nextHtml = nextHtml.replace(
+                STATUS_HTML_UNCLOSED_REGEX,
+                '<span class="stsp-raw-hidden" data-stsp-wrapped="1">$&</span>',
+            );
         }
+
+        // 最後處理獨立 inline 標籤（<time>...</time> 等）
+        if (nextHtml === origHtml) {
+            nextHtml = nextHtml.replace(
+                STATUS_INLINE_HTML_REGEX,
+                '<span class="stsp-raw-hidden" data-stsp-wrapped="1">$&</span>',
+            );
+        }
+
+        if (nextHtml !== origHtml) {
+            el.innerHTML = nextHtml;
+            // 若隱藏後整個段落沒有剩餘可見文字，連空段落一起隱藏以免留白
+            const clone = el.cloneNode(true);
+            clone.querySelectorAll('.stsp-raw-hidden').forEach(x => x.remove());
+            if (!(clone.textContent || '').trim() && !clone.querySelector('img,video,audio')) {
+                hideElement(el);
+            }
+        }
+    }
+}
+
+function stripRawStatusFromDom() {
+    syncHideRawBodyClass();
+    const s = getSettings();
+    if (_isMutatingDom) return;
+
+    _isMutatingDom = true;
+    try {
+        if (!s.enabled || !s.hideRaw) {
+            unhideRawStatusInDom();
+            return;
+        }
+        const nodes = document.querySelectorAll('#chat .mes_text');
+        for (const node of nodes) {
+            stripRawStatusInMesNode(node);
+        }
+    } finally {
+        _isMutatingDom = false;
+    }
+}
+
+function scheduleStripRawStatus() {
+    if (_hideRawScheduled) return;
+    _hideRawScheduled = true;
+    const run = () => {
+        _hideRawScheduled = false;
+        stripRawStatusFromDom();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(run);
+    } else {
+        setTimeout(run, 16);
+    }
+}
+
+function attachChatObserver() {
+    const chat = document.getElementById('chat');
+    if (!chat) return;
+    if (_chatObserver && _chatObserver._target === chat) return;
+    if (_chatObserver) {
+        _chatObserver.disconnect();
+    }
+    const observer = new MutationObserver((mutations) => {
+        if (_isMutatingDom) return;
+        const s = getSettings();
+        if (!s.enabled || !s.hideRaw) return;
+        const relevant = mutations.some(m => m.addedNodes.length > 0 || m.type === 'characterData');
+        if (relevant) {
+            scheduleStripRawStatus();
+        }
+    });
+    observer.observe(chat, { childList: true, subtree: true, characterData: true });
+    observer._target = chat;
+    _chatObserver = observer;
+}
+
+function updateFixedTopSpacer() {
+    const chat = document.getElementById('chat');
+    if (!chat) return;
+    const s = getSettings();
+    const panel = document.getElementById(PANEL_ID);
+    if (s.enabled && s.position === 'fixed-top' && panel) {
+        const rect = panel.getBoundingClientRect();
+        const extraTop = Math.ceil(rect.height + 10);
+        chat.style.setProperty('padding-top', `${extraTop}px`);
+    } else if (chat.dataset.stspPadded === '1') {
+        chat.style.removeProperty('padding-top');
+        delete chat.dataset.stspPadded;
+    }
+    if (s.enabled && s.position === 'fixed-top' && panel) {
+        chat.dataset.stspPadded = '1';
     }
 }
 
@@ -427,6 +630,8 @@ function ensurePanelElement() {
 
     if (!s.enabled) {
         if (panel) panel.remove();
+        syncHideRawBodyClass();
+        updateFixedTopSpacer();
         return null;
     }
 
@@ -442,6 +647,7 @@ function ensurePanelElement() {
             settings.collapsed = !settings.collapsed;
             panel.classList.toggle('stsp-collapsed', settings.collapsed);
             saveSettings();
+            setTimeout(updateFixedTopSpacer, 30);
         });
 
         const title = document.createElement('div');
@@ -487,6 +693,7 @@ function ensurePanelElement() {
     }
 
     panel.classList.toggle('stsp-top', s.position === 'top');
+    panel.classList.toggle('stsp-fixed-top', s.position === 'fixed-top');
     panel.classList.toggle('stsp-side', s.position === 'side');
     panel.classList.toggle('stsp-collapsed', !!s.collapsed);
 
@@ -504,6 +711,7 @@ function ensurePanelElement() {
         document.body.appendChild(panel);
     }
 
+    setTimeout(updateFixedTopSpacer, 30);
     return panel;
 }
 
@@ -811,7 +1019,8 @@ function bindSettingsUI() {
     });
 
     $('#stsp_position').val(s.position).on('change', function () {
-        s.position = this.value === 'side' ? 'side' : 'top';
+        const allowed = ['top', 'fixed-top', 'side'];
+        s.position = allowed.includes(this.value) ? this.value : 'top';
         saveSettings();
         scanLatestStatus();
     });
@@ -1054,6 +1263,21 @@ jQuery(async () => {
     maybeApplyCharacterProfile();
     syncExtensionPrompt();
     scanLatestStatus();
+    attachChatObserver();
+
+    // 雙摺疊螢幕摺疊 / 展開、旋轉螢幕時自動重新調整面板位置與間距
+    let resizeTimer = null;
+    const onViewportResize = () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            ensurePanelElement();
+            updateFixedTopSpacer();
+            attachChatObserver();
+        }, 120);
+    };
+    window.addEventListener('resize', onViewportResize);
+    window.addEventListener('orientationchange', onViewportResize);
+    window.visualViewport?.addEventListener('resize', onViewportResize);
 
     const ctx = getSTContext();
     const eventSource = ctx?.eventSource;
@@ -1063,6 +1287,7 @@ jQuery(async () => {
             setTimeout(() => {
                 maybeApplyCharacterProfile();
                 scanLatestStatus();
+                attachChatObserver();
             }, 120);
         };
         const onChatUpdate = () => setTimeout(scanLatestStatus, 100);
@@ -1075,6 +1300,7 @@ jQuery(async () => {
             event_types.MESSAGE_EDITED,
             event_types.MESSAGE_DELETED,
             event_types.MESSAGE_SWIPED,
+            event_types.MESSAGE_UPDATED,
             event_types.CHARACTER_MESSAGE_RENDERED,
         ].filter(Boolean);
         for (const ev of updateEvents) {

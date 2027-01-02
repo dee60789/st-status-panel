@@ -1,7 +1,7 @@
 <div class="stsp-settings">
     <div class="inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>狀態欄面板 (Status Panel) v1.1</b>
+            <b>狀態欄面板 (Status Panel) v1.2</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
@@ -13,14 +13,15 @@
             <div class="stsp-row">
                 <label for="stsp_position">顯示位置</label>
                 <select id="stsp_position" class="text_pole">
-                    <option value="top">聊天區上方（適合手機 / Termux）</option>
+                    <option value="top">聊天區上方（嵌入式）</option>
+                    <option value="fixed-top">畫面頂部懸浮（推薦雙摺疊 / 手機）</option>
                     <option value="side">右側浮動面板（可收合）</option>
                 </select>
             </div>
 
             <label class="checkbox_label">
                 <input id="stsp_hide_raw" type="checkbox" />
-                <span>隱藏訊息內原始 &lt;status&gt; 標籤</span>
+                <span>自動隱藏訊息內原始 &lt;status&gt; 標籤（免另設正則）</span>
             </label>
 
             <label class="checkbox_label">
