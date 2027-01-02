@@ -1,4 +1,4 @@
-# SillyTavern 狀態欄面板 (Status Panel) v1.1
+# SillyTavern 狀態欄面板 (Status Panel) v1.2.0
 
 專為 **SillyTavern（並針對手機 / Termux 最佳化）** 設計的模塊化狀態欄擴充功能。
 
